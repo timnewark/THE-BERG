@@ -28,6 +28,9 @@
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
   select.sel { width:100%; font:inherit; padding:12px; border:1px solid var(--line); border-radius:10px; background:#fff; margin-top:4px; }
   select.sel + input { margin-top:6px; }
+  .bar { height:10px; background:#e6ebee; border-radius:6px; overflow:hidden; margin-top:10px; display:none; }
+  .bar > div { height:100%; width:0; background:var(--color-tertiary, #40545C); transition:width .2s; }
+  .bar.on { display:block; }
   button { font:inherit; font-weight:600; border:0; border-radius:12px; padding:12px 18px; cursor:pointer; min-height:46px; }
   button:disabled { opacity:.5; cursor:default; }
   .primary { background:var(--teal); color:#fff; }
@@ -103,6 +106,7 @@
       <button class="ghost" id="copy" disabled>Copy table</button>
       <span class="status" id="status"></span>
     </div>
+    <div class="bar" id="lbar"><div></div></div>
     <p class="hint">The downloaded workbook has the same sheets and data; cell formatting, formulas and macros are not kept, so if your workbank has those, copy the three columns from the table back into your own file instead.</p>
     <div class="tablewrap" id="tablewrap" hidden><table id="table"></table></div>
   </div>
@@ -133,11 +137,27 @@
         <span class="hint" id="sigstatus" style="align-self:center"></span>
       </div>
     </div>
-    <p class="hint" style="margin:14px 0 4px">Or drop an image of it:</p>
+
+    <h3 style="margin:22px 0 6px">Approver</h3>
+    <div class="grid2">
+      <label>Approver (name in the Approved by box) <input type="text" id="d_approver" placeholder="Name as it should appear"></label>
+      <label>Approver signature file <input type="text" id="d_approver_sig" placeholder="e.g. SIG_PM (matches an image dropped below) — or draw one"></label>
+    </div>
+    <div style="margin-top:12px">
+      <b>Draw the approver's signature</b> <span class="hint">(saved as SIG_APPROVER and remembered in this browser)</span>
+      <canvas id="apppad" width="800" height="240" style="display:block;width:100%;max-width:520px;height:auto;aspect-ratio:10/3;background:#fff;border:1px solid var(--line);border-radius:10px;margin-top:6px;touch-action:none;cursor:crosshair"></canvas>
+      <div class="row" style="margin-top:8px;gap:8px;display:flex;flex-wrap:wrap">
+        <button class="primary" id="appuse" type="button">Use this signature</button>
+        <button class="ghost" id="appclear" type="button">Clear</button>
+        <span class="hint" id="appstatus" style="align-self:center"></span>
+      </div>
+    </div>
+
+    <p class="hint" style="margin:14px 0 4px">Or drop signature images (examiner's, approver's, or both):</p>
     <label class="drop" id="sdrop" style="margin-top:0">
       <input type="file" id="sfile" accept=".jpg,.jpeg,.png" multiple>
-      <div><b>Drop your signature image here</b> (jpg or png; several at once if the workbank names different examiners)</div>
-      <div class="hint">Named as the sigRef column or the field above expects: <b>SIG_TN.jpg</b>, <b>SIG_AB.png</b> … Inserted at ++Signature++, 10 mm wide.</div>
+      <div><b>Drop signature images here</b> (jpg or png; several at once)</div>
+      <div class="hint">Named as the signature fields above expect: <b>SIG_TN.jpg</b>, <b>SIG_PM.png</b> … Inserted at ++Signature++ and ++Approver signature++, 10 mm wide.</div>
     </label>
   </div>
 
@@ -150,7 +170,7 @@
     </label>
     <details style="margin:8px 0">
       <summary>Placeholders the template can use</summary>
-      <p class="hint">Type these into the Word template exactly, including the plus signs: <b>++TBS reference++</b>, <b>++Structure++</b>, <b>++Structure type++</b>, <b>++Exam type++</b>, <b>++Report date++</b>, <b>++Date of works++</b>, <b>++Exam date++</b>, <b>++Examiner++</b>, <b>++Signature++</b> (replaced by the image), <b>++Exam area++</b>, <b>++OS grid ref++</b>, <b>++Postcode++</b>, <b>++what3words++</b>, <b>++Nearest A&amp;E++</b>, <b>++Welfare++</b>, <b>++WPP reference++</b>, <b>++Asset ID++</b>, <b>++Mileage++</b>, <b>++Chains++</b>, <b>++Structure name++</b>.</p>
+      <p class="hint">Type these into the Word template exactly, including the plus signs: <b>++TBS reference++</b>, <b>++Structure++</b>, <b>++Structure type++</b>, <b>++Exam type++</b>, <b>++Report date++</b>, <b>++Date of works++</b>, <b>++Exam date++</b>, <b>++Examiner++</b>, <b>++Signature++</b> (replaced by the image), <b>++Approver++</b>, <b>++Approver signature++</b> (image), <b>++Exam area++</b>, <b>++OS grid ref++</b>, <b>++Postcode++</b>, <b>++what3words++</b>, <b>++Nearest A&amp;E++</b>, <b>++Welfare++</b>, <b>++WPP reference++</b>, <b>++Asset ID++</b>, <b>++Mileage++</b>, <b>++Chains++</b>, <b>++Structure name++</b>.</p>
     </details>
     <p class="hint">Building runs the location lookup first if you haven't already, so postcode, what3words and nearest A&amp;E are in the documents. <a href="#" id="owntpl">Use a different template…</a></p>
     <label class="drop" id="tdrop" hidden>
@@ -163,6 +183,7 @@
       <button class="primary" id="print" disabled>Build TBS documents (zip)</button>
       <span class="status" id="pstatus"></span>
     </div>
+    <div class="bar" id="pbar"><div></div></div>
     <div class="tablewrap" id="plogwrap" hidden><table id="plog"></table></div>
   </div>
 
@@ -593,7 +614,7 @@ function loadFile(file) {
       fileName = file.name;
       if (!osCol) { $('status').textContent = `No OS Ref column found in "${sheetName}". Headings seen: ${headers.join(', ')}`; $('run').disabled = true; return; }
       const withRef = rows.filter(r => String(r[osCol]).trim()).length;
-      const notFound = missingColumns().filter(n => !['POSTCODE_REF','W3W_REF','HOSP_REF','WELF_REF','WPP_REF','STRUC_TYPE','SIG_REF','DATE_REF','EXNR_REF','EXAM_DATE'].includes(n));
+      const notFound = missingColumns().filter(n => !['POSTCODE_REF','W3W_REF','HOSP_REF','WELF_REF','WPP_REF','STRUC_TYPE','SIG_REF','DATE_REF','EXNR_REF','EXAM_DATE','APPROVER','APPROVER_SIG'].includes(n));
       $('status').textContent = `${file.name}: sheet "${sheetName}", ${rows.length} rows, ${withRef} with an OS Ref (column "${osCol}").` +
         (notFound.length ? ` Headings not found (left blank): ${notFound.map(n => PLACEHOLDER_ALIASES[n][0]).join(', ')}.` : '');
       $('run').disabled = false; $('download').disabled = true; $('copy').disabled = true;
@@ -610,6 +631,10 @@ const drop = $('drop');
 ['dragleave','drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
 
+function progress(barId, done, total) {
+  const b = $(barId); if (!total || done >= total) { b.classList.remove('on'); b.firstElementChild.style.width = '0'; return; }
+  b.classList.add('on'); b.firstElementChild.style.width = Math.round(100 * done / total) + '%';
+}
 let lookedUp = false;
 async function lookupBlanks() {
   const key = W3W_KEY;
@@ -630,7 +655,8 @@ async function lookupBlanks() {
     if (!ref) continue;
     const need = !rec.postcode.before || !rec.w3w.before || !rec.hospital.before || !rec.welfare.before;
     if (!need) continue;
-    $('status').textContent = `Looking up row ${i + 2}: ${ref} …`;
+    $('status').textContent = `Looking up row ${i + 2} of ${rows.length}: ${ref} …`;
+    progress('lbar', i, rows.length);
     const found = await lookupAll(ref, key);
     rec.errors = found.errors;
     if (!rec.postcode.before && found.postcode) { r[pcCol] = found.postcode; rec.postcode.filled = found.postcode; }
@@ -640,6 +666,7 @@ async function lookupBlanks() {
     n++;
     renderTable(pcCol, w3Col, hoCol, weCol);
   }
+  progress('lbar', 1, 1);
   $('status').textContent = `Done: ${n} row(s) looked up.`;
   renderTable(pcCol, w3Col, hoCol, weCol);
   $('download').disabled = false; $('copy').disabled = false; $('run').disabled = false;
@@ -689,6 +716,8 @@ const PLACEHOLDER_ALIASES = {
   EXAM_DATE: ['Exam date', 'Exact date', 'EXAM_DATE'],
   EXNR_REF: ['Examiner'],
   SIG_REF: ['Signature', 'sigRef', 'SIG_REF', 'Sig Ref', 'Signature Ref'],
+  APPROVER: ['Approver', 'Approved by', 'APPROVER'],
+  APPROVER_SIG: ['Approver signature', 'APPROVER_SIG', 'Approver sig'],
   E_TYPE: ['Exam type', 'YR6 Exam'],
   ASSET_ID: ['Asset ID', 'Unique No.'],
   MILEAGE: ['Mileage'],
@@ -705,7 +734,7 @@ const PLACEHOLDER_ALIASES = {
 // Friendly placeholder names: ++Examiner++ in the template means the same as {{EXNR_REF}}.
 const FRIENDLY = {
   TBS_REF: 'TBS reference', STRUCTURE_REF: 'Structure', STRUC_TYPE: 'Structure type', E_TYPE: 'Exam type',
-  DATE_REF: 'Report date', WEEK_REF: 'Date of works', EXAM_DATE: 'Exam date', EXNR_REF: 'Examiner', SIG_REF: 'Signature', GEO_LOC: 'Exam area',
+  DATE_REF: 'Report date', WEEK_REF: 'Date of works', EXAM_DATE: 'Exam date', EXNR_REF: 'Examiner', SIG_REF: 'Signature', APPROVER: 'Approver', APPROVER_SIG: 'Approver signature', GEO_LOC: 'Exam area',
   OS_REF: 'OS grid ref', POSTCODE_REF: 'Postcode', W3W_REF: 'what3words', HOSP_REF: 'Nearest A&E', WELF_REF: 'Welfare',
   WPP_REF: 'WPP reference', ASSET_ID: 'Asset ID', MILEAGE: 'Mileage', CHAINS: 'Chains', STRUCNAME: 'Structure name',
 };
@@ -728,7 +757,7 @@ $('tsel').addEventListener('change', () => { templateBytes = null; templateName 
 $('owntpl').addEventListener('click', e => { e.preventDefault(); $('tdrop').hidden = false; });
 const signatures = new Map();   // lower-case file name -> { name, bytes, ext, width, height }
 
-['d_wpp','d_tbsprefix','d_date','d_exnr','d_structype','d_sig'].forEach(id => {
+['d_wpp','d_tbsprefix','d_date','d_exnr','d_structype','d_sig','d_approver','d_approver_sig'].forEach(id => {
   const saved = store.get('tbs_' + id); if (saved) $(id).value = saved;
   $(id).addEventListener('change', () => store.set('tbs_' + id, $(id).value));
 });
@@ -765,19 +794,18 @@ wireDrop('tdrop', 'tfile', async files => {
   const f = files.find(f => /\.docx$/i.test(f.name)); if (!f) { $('tstatus').textContent = 'That is not a .docx'; return; }
   templateBytes = await f.arrayBuffer(); templateName = f.name; printStatus();
 });
-// ---- Signature pad ----
-(function () {
-  const DRAWN = 'SIG_DRAWN.png';
-  const cv = $('sigpad'), ctx = cv.getContext('2d');
+// ---- Signature pads (examiner and approver) ----
+function makePad({ canvas, useBtn, clearBtn, status, field, drawnName, storeKey }) {
+  const DRAWN = drawnName + '.png';
+  const cv = $(canvas), ctx = cv.getContext('2d');
   ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.strokeStyle = '#1a1a1a';
-  let drawing = false, strokes = 0;
+  let drawing = false;
   const pos = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height }; };
-  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y); ctx.stroke(); strokes++; });
+  cv.addEventListener('pointerdown', e => { e.preventDefault(); cv.setPointerCapture(e.pointerId); drawing = true; const p = pos(e); ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x + 0.1, p.y); ctx.stroke(); });
   cv.addEventListener('pointermove', e => { if (!drawing) return; e.preventDefault(); const p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
   ['pointerup','pointercancel','pointerleave'].forEach(ev => cv.addEventListener(ev, () => { drawing = false; }));
-  function clearPad() { ctx.clearRect(0, 0, cv.width, cv.height); strokes = 0; }
+  function clearPad() { ctx.clearRect(0, 0, cv.width, cv.height); }
   function trimmedPng() {
-    // crop to the inked area with a small margin, on a white background
     const { width, height } = cv, data = ctx.getImageData(0, 0, width, height).data;
     let x0 = width, y0 = height, x1 = -1, y1 = -1;
     for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (data[(y * width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
@@ -791,19 +819,25 @@ wireDrop('tdrop', 'tfile', async files => {
     const bytes = await (await fetch(dataUrl)).arrayBuffer();
     const dims = await new Promise(res => { const img = new Image(); img.onload = () => res({ w: img.naturalWidth, h: img.naturalHeight }); img.src = dataUrl; });
     signatures.set(DRAWN.toLowerCase(), { name: DRAWN, bytes, ext: 'png', width: dims.w, height: dims.h });
-    if (!$('d_sig').value.trim() || $('d_sig').value.trim().toUpperCase() === 'SIG_DRAWN') { $('d_sig').value = 'SIG_DRAWN'; store.set('tbs_d_sig', 'SIG_DRAWN'); }
-    $('sigstatus').textContent = 'Using the drawn signature (SIG_DRAWN).';
+    const f = $(field);
+    if (!f.value.trim() || f.value.trim().toUpperCase() === drawnName) { f.value = drawnName; store.set('tbs_' + field, drawnName); }
+    $(status).textContent = `Using the drawn signature (${drawnName}).`;
     printStatus();
   }
-  $('sigclear').addEventListener('click', () => { clearPad(); signatures.delete(DRAWN.toLowerCase()); store.set('tbs_sig_drawn', ''); if ($('d_sig').value.trim().toUpperCase() === 'SIG_DRAWN') { $('d_sig').value = ''; store.set('tbs_d_sig', ''); } $('sigstatus').textContent = ''; printStatus(); });
-  $('siguse').addEventListener('click', async () => {
-    const out = trimmedPng(); if (!out) { $('sigstatus').textContent = 'Draw your signature first.'; return; }
-    const dataUrl = out.toDataURL('image/png'); store.set('tbs_sig_drawn', dataUrl); await register(dataUrl);
+  $(clearBtn).addEventListener('click', () => {
+    clearPad(); signatures.delete(DRAWN.toLowerCase()); store.set(storeKey, '');
+    const f = $(field); if (f.value.trim().toUpperCase() === drawnName) { f.value = ''; store.set('tbs_' + field, ''); }
+    $(status).textContent = ''; printStatus();
   });
-  // restore a signature drawn earlier in this browser
-  const saved = store.get('tbs_sig_drawn');
-  if (saved) { const img = new Image(); img.onload = () => { const scale = Math.min(1, (cv.width - 40) / img.width, (cv.height - 40) / img.height); ctx.drawImage(img, 20, 20, img.width * scale, img.height * scale); strokes = 1; register(saved); }; img.src = saved; }
-})();
+  $(useBtn).addEventListener('click', async () => {
+    const out = trimmedPng(); if (!out) { $(status).textContent = 'Draw the signature first.'; return; }
+    const dataUrl = out.toDataURL('image/png'); store.set(storeKey, dataUrl); await register(dataUrl);
+  });
+  const saved = store.get(storeKey);
+  if (saved) { const img = new Image(); img.onload = () => { const scale = Math.min(1, (cv.width - 40) / img.width, (cv.height - 40) / img.height); ctx.drawImage(img, 20, 20, img.width * scale, img.height * scale); register(saved); }; img.src = saved; }
+}
+makePad({ canvas: 'sigpad', useBtn: 'siguse', clearBtn: 'sigclear', status: 'sigstatus', field: 'd_sig', drawnName: 'SIG_DRAWN', storeKey: 'tbs_sig_drawn' });
+makePad({ canvas: 'apppad', useBtn: 'appuse', clearBtn: 'appclear', status: 'appstatus', field: 'd_approver_sig', drawnName: 'SIG_APPROVER', storeKey: 'tbs_sig_approver' });
 
 wireDrop('sdrop', 'sfile', async files => {
   for (const f of files) {
@@ -837,7 +871,7 @@ function missingColumns() {
   return Object.entries(PLACEHOLDER_ALIASES).filter(([name, aliases]) => name !== 'TBS_REF' && !aliases.some(a => have.has(normHead(a)))).map(([n]) => n);
 }
 function defaults() {
-  return { WPP_REF: $('d_wpp').value.trim(), DATE_REF: $('d_date').value.trim(), EXNR_REF: $('d_exnr').value.trim(), STRUC_TYPE: $('d_structype').value.trim(), SIG_REF: $('d_sig').value.trim() };
+  return { WPP_REF: $('d_wpp').value.trim(), DATE_REF: $('d_date').value.trim(), EXNR_REF: $('d_exnr').value.trim(), STRUC_TYPE: $('d_structype').value.trim(), SIG_REF: $('d_sig').value.trim(), APPROVER: $('d_approver').value.trim(), APPROVER_SIG: $('d_approver_sig').value.trim() };
 }
 function buildReplacements(row) {
   const d = defaults(), out = {};
@@ -929,8 +963,8 @@ async function populateTemplate(replacements) {
   const parser = new DOMParser(), ser = new XMLSerializer();
   const ctDoc = parser.parseFromString(await zip.file('[Content_Types].xml').async('string'), 'application/xml');
   const parts = Object.keys(zip.files).filter(n => /^word\/(document|header\d*|footer\d*)\.xml$/.test(n));
-  const sigRef = replacements['{{SIG_REF}}'];
-  const sigTokens = tokensFor('SIG_REF');
+  const sigSlots = [['SIG_REF', tokensFor('SIG_REF')], ['APPROVER_SIG', tokensFor('APPROVER_SIG')]];
+  const sigTokens = sigSlots.flatMap(([, t]) => t);
   // every value under both its {{OLD}} and ++Friendly++ spelling
   const allTokens = [];
   for (const [token, value] of Object.entries(replacements)) {
@@ -947,10 +981,10 @@ async function populateTemplate(replacements) {
     for (const p of [...doc.getElementsByTagNameNS(W_NS, 'p')]) {
       const nodes = textNodes(p); if (!nodes.length) continue;
       let text = paraText(nodes);
-      for (const st of sigTokens) {
+      for (const [slot, toks] of sigSlots) for (const st of toks) {
         if (!text.includes(st)) continue;
         replaceAcross(nodes, st, '');
-        const sig = findSignature(sigRef);
+        const sig = findSignature(replacements['{{' + slot + '}}']);
         if (sig) { await insertPicture(zip, partPath, relsDoc, ctDoc, p, sig); relsChanged = true; }
         text = paraText(nodes);
       }
@@ -973,28 +1007,32 @@ $('print').onclick = async () => {
   const out = new JSZip();
   const log = [];
   let created = 0;
-  const missing = missingColumns();
+  const missing = missingColumns().filter(n => !['POSTCODE_REF','W3W_REF','HOSP_REF','WELF_REF','WPP_REF','STRUC_TYPE','SIG_REF','DATE_REF','EXNR_REF','EXAM_DATE','APPROVER','APPROVER_SIG','TBS_REF'].includes(n)).map(n => '++' + (FRIENDLY[n] || n) + '++');
   $('print').disabled = true;
   try { await ensureTemplate(); } catch (e) { $('pstatus').textContent = e.message; $('print').disabled = false; return; }
   // Fill postcode / what3words / A&E from the OS Ref first, unless already done for this workbank.
   if (!lookedUp && findHeader(ALIASES.os)) {
     $('pstatus').textContent = 'Looking up postcode, what3words and A&E from the OS Refs first…';
-    await lookupBlanks();
+    try { await lookupBlanks(); } catch (e) { $('pstatus').textContent = 'Lookup failed: ' + e.message; $('print').disabled = false; return; }
   }
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
     const rep = buildReplacements(row);
     const structureRef = rep['{{STRUCTURE_REF}}'], eType = rep['{{E_TYPE}}'], assetId = rep['{{ASSET_ID}}'];
-    const mileage = rep['{{MILEAGE}}'], chains = rep['{{CHAINS}}'], strucname = rep['{{STRUCNAME}}'];
+    const mileage = rep['{{MILEAGE}}'], chains = rep['{{CHAINS}}'];
+    let strucname = rep['{{STRUCNAME}}'];
+    if (strucname && structureRef && strucname.toLowerCase() === structureRef.toLowerCase()) strucname = '';  // "HRD2 HRD2"
     if (['tm list', 'asap'].includes(structureRef.toLowerCase())) continue;
     if (![structureRef, assetId, mileage, chains, strucname, eType].some(Boolean)) continue;
     const eCode = eType.slice(0, 3).toUpperCase();
     rep['{{STRUCTURE_REF}}'] = strucname ? [structureRef, strucname].filter(Boolean).join(' ')
-      : [structureRef, `${mileage}m ${chains}c`.trim()].filter(Boolean).join(' ');
-    const suffix = (strucname ? [assetId, structureRef, strucname] : [assetId, structureRef, `${mileage}m_${chains}c`]).filter(Boolean).join('_');
+      : [structureRef, [mileage && `${mileage}m`, chains && `${chains}c`].filter(Boolean).join(' ')].filter(Boolean).join(' ');
+    const suffix = (strucname ? [assetId, structureRef, strucname] : [assetId, structureRef, [mileage && `${mileage}m`, chains && `${chains}c`].filter(Boolean).join('_')]).filter(Boolean).join('_');
     const tbsRef = safeFilename(`${prefix}_${suffix}_${eCode}`);
     rep['{{TBS_REF}}'] = tbsRef;
-    $('pstatus').textContent = `Building ${tbsRef} …`;
+    $('pstatus').textContent = `Building ${i + 1} of ${rows.length}: ${tbsRef} …`;
+    progress('pbar', i, rows.length);
+    await new Promise(r => setTimeout(r, 0));
     try {
       const blob = await populateTemplate(rep);
       out.file(tbsRef + '.docx', blob);
@@ -1004,6 +1042,7 @@ $('print').onclick = async () => {
       log.push({ row: i + 2, name: tbsRef, ok: false, error: e.message });
     }
   }
+  progress('pbar', 1, 1);
   $('plog').innerHTML = '<tr><th>Row</th><th>Document</th><th>Result</th></tr>' + log.map(l => `<tr><td>${l.row}</td><td>${esc(l.name)}</td><td class="${l.ok ? 'filled' : 'error'}">${l.ok ? 'created' : esc(l.error)}</td></tr>`).join('');
   $('plogwrap').hidden = !log.length;
   $('print').disabled = false;

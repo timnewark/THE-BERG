@@ -101,7 +101,7 @@
         <tr><td><b>WPP reference</b>, <b>TBS reference</b></td><td>Override the refs entered below, per row</td><td>Optional</td></tr>
       </table>
       </div>
-      <p class="hint">Headings are matched whatever the capitalisation. A row is skipped when Unique No., ELR, ID, Mileage, Chains and YR6 Exam are all blank, or when ELR reads “TM list” or “ASAP”. After loading, the page lists any headings it could not find.</p>
+      <p class="hint">Headings are matched whatever the capitalisation. A row is skipped when Asset ID, ELR, Exam type and OS grid ref are all blank (so a guidance row under the headings is ignored), or when ELR reads “TM list” or “ASAP”. After loading, the page lists any headings it could not find.</p>
     </details>
     <div class="row" style="margin-top:12px">
       <button class="primary" id="run" disabled>Look up blanks</button>
@@ -1026,7 +1026,8 @@ $('print').onclick = async () => {
     let strucname = rep['{{STRUCNAME}}'];
     if (strucname && structureRef && strucname.toLowerCase() === structureRef.toLowerCase()) strucname = '';  // "HRD2 HRD2"
     if (['tm list', 'asap'].includes(structureRef.toLowerCase())) continue;
-    if (![structureRef, assetId, mileage, chains, strucname, eType].some(Boolean)) continue;
+    // a guidance row (notes under the headings) has no ELR, asset ID, exam type or OS ref
+    if (![structureRef, assetId, eType, rep['{{OS_REF}}']].some(Boolean)) continue;
     const eCode = eType.slice(0, 3).toUpperCase();
     rep['{{STRUCTURE_REF}}'] = strucname ? [structureRef, strucname].filter(Boolean).join(' ')
       : [structureRef, [mileage && `${mileage}m`, chains && `${chains}c`].filter(Boolean).join(' ')].filter(Boolean).join(' ');

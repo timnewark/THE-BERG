@@ -1041,16 +1041,20 @@ $('print').onclick = async () => {
     const suffix = (strucname ? [assetId, structureRef, strucname] : [assetId, structureRef, [mileage && `${mileage}m`, chains && `${chains}c`].filter(Boolean).join('_')]).filter(Boolean).join('_');
     const tbsRef = safeFilename(`${prefix}_${suffix}_${eCode}`);
     rep['{{TBS_REF}}'] = tbsRef;
+    // file name ends with the week from ++Date of works++, e.g. "Week 37" -> _Week_37
+    const wk = rep['{{WEEK_REF}}'] || '';
+    const wkm = wk.match(/(\d+)/);
+    const fileBase = wk ? `${tbsRef}_${/week/i.test(wk) && wkm ? 'Week_' + wkm[1] : safeFilename(wk)}` : tbsRef;
     $('pstatus').textContent = `Building ${i + 1} of ${rows.length}: ${tbsRef} …`;
     progress('pbar', i, rows.length);
     await new Promise(r => setTimeout(r, 0));
     try {
       const blob = await populateTemplate(rep);
-      out.file(tbsRef + '.docx', blob);
+      out.file(fileBase + '.docx', blob);
       created++;
-      log.push({ row: i + 2, name: tbsRef, ok: true });
+      log.push({ row: i + 2, name: fileBase, ok: true });
     } catch (e) {
-      log.push({ row: i + 2, name: tbsRef, ok: false, error: e.message });
+      log.push({ row: i + 2, name: fileBase, ok: false, error: e.message });
     }
   }
   progress('pbar', 1, 1);

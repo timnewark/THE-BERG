@@ -548,7 +548,7 @@ async function welfare(lat, lon) {
   const opts = { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } };
   let r, lastErr;
   for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    try { r = await fetchT(host, opts, 30000); if (r.ok) break; lastErr = new Error('welfare lookup ' + r.status); r = null; }
+    try { r = await fetchT(host, opts, 20000); if (r.ok) break; lastErr = new Error('welfare lookup ' + r.status); r = null; }
     catch (e) { lastErr = e; r = null; }
   }
   if (!r) throw lastErr;
@@ -579,7 +579,7 @@ const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ 
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 const cache = new Map();
 let w3wBlocked = '';
-async function lookupAll(ref, key) {
+async function lookupAll(ref, key, onStep) {
   const k = ref.toUpperCase().replace(/\s+/g,' ').trim();
   if (cache.has(k)) return cache.get(k);
   const grid = parseGridRef(ref);
@@ -589,14 +589,15 @@ async function lookupAll(ref, key) {
     const h = await hospitals(res.ll.lat, res.ll.lon);
     res.hospital = h.nearestAE ? `${h.nearestAE.name} (${h.nearestAE.km.toFixed(1)} km)` : '';
     res.hospitalNext = h.second;
-    try { const p = await postcode(res.ll.lat, res.ll.lon); res.postcode = p ? p.postcode : ''; if (!p) res.errors.push('no postcode within 2 km'); }
-    catch (e) { res.errors.push('postcode: ' + e.message); }
-    try { res.welfare = await welfare(res.ll.lat, res.ll.lon); if (!res.welfare) res.errors.push('no welfare found within 10 km'); }
-    catch (e) { res.errors.push('welfare: ' + e.message); }
-    if (key && !w3wBlocked) {
-      try { res.w3w = await lookup(res.ll.lat, res.ll.lon, key); }
-      catch (e) { res.errors.push('what3words: ' + e.message); if (e.quota) w3wBlocked = e.message; }
-    } else if (w3wBlocked) res.errors.push('what3words skipped (plan has no access)');
+    // the three web lookups run side by side; each reports its own problem in Notes
+    const note = m => { res.errors.push(m); if (onStep) onStep(m); };
+    const jobs = [
+      (async () => { try { const p = await postcode(res.ll.lat, res.ll.lon); res.postcode = p ? p.postcode : ''; if (!p) note('no postcode within 2 km'); } catch (e) { note('postcode: ' + e.message); } if (onStep) onStep('postcode done'); })(),
+      (async () => { try { res.welfare = await welfare(res.ll.lat, res.ll.lon); if (!res.welfare) note('no welfare found within 10 km'); } catch (e) { note('welfare: ' + e.message); } if (onStep) onStep('welfare done'); })(),
+    ];
+    if (key && !w3wBlocked) jobs.push((async () => { try { res.w3w = await lookup(res.ll.lat, res.ll.lon, key); } catch (e) { note('what3words: ' + e.message); if (e.quota) w3wBlocked = e.message; } })());
+    else if (w3wBlocked) res.errors.push('what3words skipped (plan has no access)');
+    await Promise.all(jobs);
   } else {
     res.errors.push('OS Ref not readable');
   }
@@ -674,7 +675,11 @@ async function lookupBlanks() {
     $('status').textContent = `Looking up row ${i + 2} of ${rows.length}: ${ref} …`;
     progress('lbar', i, rows.length);
     let found;
-    try { found = await lookupAll(ref, key); }
+    const t0 = Date.now();
+    const tick = setInterval(() => { $('status').textContent = `Looking up row ${i + 2} of ${rows.length}: ${ref} … ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
+    try { found = await lookupAll(ref, key, m => { $('status').textContent = `Row ${i + 2} of ${rows.length}: ${ref} — ${m}`; }); }
+    catch (e) { rec.errors = ['lookup failed: ' + e.message]; renderTable(pcCol, w3Col, hoCol, weCol); clearInterval(tick); continue; }
+    finally { clearInterval(tick); }
     catch (e) { rec.errors = ['lookup failed: ' + e.message]; renderTable(pcCol, w3Col, hoCol, weCol); continue; }
     rec.errors = found.errors;
     if (!rec.postcode.before && found.postcode) { r[pcCol] = found.postcode; rec.postcode.filled = found.postcode; }

@@ -75,7 +75,7 @@
       <input type="file" id="file" accept=".xlsx,.xlsm,.xls,.csv">
       <div><b>Drop the WPP Excel file here</b> or tap to choose</div>
       <div class="hint" style="margin-top:8px">Required columns (first sheet): <b>++Asset ID++</b>, <b>++ELR++</b>, <b>++Structure name++</b> (or <b>++Mileage++</b> + <b>++Chains++</b>), <b>++Exam type++</b>, <b>++OS grid ref++</b></div>
-      <div class="hint">Optional: <b>++Exam area++</b>, <b>++Date of works++</b>, <b>++Exam date++</b>, <b>++Welfare++</b>, <b>++Postcode++</b>, <b>++what3words++</b>, <b>++Nearest A&amp;E++</b></div>
+      <div class="hint">Optional: <b>++Exam area++</b>, <b>++Date of works++</b>, <b>++Exam date++</b>, <b>++Welfare++</b>, <b>++Postcode++</b>, <b>++what3words++</b>, <b>++Nearest A&amp;E++</b>, <b>++Examiner++</b>, <b>++Signature++</b>, <b>++Approver++</b>, <b>++Approver signature++</b></div>
       <div class="hint">Blank Postcode, what3words, Nearest A&amp;E and Welfare cells are filled from the OS grid ref; anything already typed in is kept. Columns are added if missing.</div>
     </label>
     <details style="margin-top:12px">
@@ -94,6 +94,7 @@
         <tr><td><b>Exam date</b></td><td>++Exam date++ – the exact date, when known</td><td>Optional</td></tr>
         <tr><td><b>Report date</b> <span class="kept">(or Planned Report Date)</span></td><td>Overrides the report date entered below</td><td>Optional</td></tr>
         <tr><td><b>Examiner</b>, <b>Signature</b> <span class="kept">(or sigRef)</span></td><td>Override the examiner and signature entered below, per row</td><td>Optional</td></tr>
+        <tr><td><b>Approver</b>, <b>Approver signature</b></td><td>Override the approver name and signature entered below, per row (signature = file name of an image dropped in, e.g. SIG_PM)</td><td>Optional</td></tr>
         <tr><td><b>Structure type</b></td><td>Overrides the structure type entered below</td><td>Optional</td></tr>
         <tr><td><b>Postcode</b>, <b>what3words</b>, <b>Nearest A&amp;E</b></td><td>Filled by the lookup; type your own to override</td><td>Optional</td></tr>
         <tr><td><b>Welfare</b></td><td>++Welfare++ – filled by the lookup (nearest petrol station, supermarket or services from OpenStreetMap); type your own to override</td><td>Optional</td></tr>

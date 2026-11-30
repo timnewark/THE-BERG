@@ -961,6 +961,12 @@ async function insertPicture(zip, partPath, relsDoc, ctDoc, p, sig) {
   p.appendChild(p.ownerDocument.importNode(run, true));
 }
 
+// Red bold marker text appended to a paragraph (used when the approver signature is missing).
+function appendMarker(p, text) {
+  const xml = `<w:r xmlns:w="${W_NS}"><w:rPr><w:b/><w:color w:val="FF0000"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const run = new DOMParser().parseFromString(xml, 'application/xml').documentElement;
+  p.appendChild(p.ownerDocument.importNode(run, true));
+}
 async function populateTemplate(replacements) {
   const zip = await JSZip.loadAsync(templateBytes);
   const parser = new DOMParser(), ser = new XMLSerializer();
@@ -989,6 +995,7 @@ async function populateTemplate(replacements) {
         replaceAcross(nodes, st, '');
         const sig = findSignature(replacements['{{' + slot + '}}']);
         if (sig) { await insertPicture(zip, partPath, relsDoc, ctDoc, p, sig); relsChanged = true; }
+        else if (slot === 'APPROVER_SIG') appendMarker(p, 'ENTER HERE');
         text = paraText(nodes);
       }
       const full = replacements['{{TBS_REF}}'] || '';

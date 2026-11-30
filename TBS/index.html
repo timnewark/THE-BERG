@@ -680,7 +680,6 @@ async function lookupBlanks() {
     try { found = await lookupAll(ref, key, m => { $('status').textContent = `Row ${i + 2} of ${rows.length}: ${ref} — ${m}`; }); }
     catch (e) { rec.errors = ['lookup failed: ' + e.message]; renderTable(pcCol, w3Col, hoCol, weCol); clearInterval(tick); continue; }
     finally { clearInterval(tick); }
-    catch (e) { rec.errors = ['lookup failed: ' + e.message]; renderTable(pcCol, w3Col, hoCol, weCol); continue; }
     rec.errors = found.errors;
     if (!rec.postcode.before && found.postcode) { r[pcCol] = found.postcode; rec.postcode.filled = found.postcode; }
     if (!rec.w3w.before && found.w3w) { r[w3Col] = found.w3w.words ? '///' + found.w3w.words : ''; rec.w3w.filled = r[w3Col]; }

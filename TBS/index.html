@@ -514,8 +514,15 @@ const AE_SITES = [
 ["Craigavon Area Hospital", 54.4426, -6.3799],
 ["Daisy Hill Hospital, Newry", 54.1717, -6.3417],
 ].filter(s => s[1] !== 0);
+// fetch with a time limit, so one slow service cannot stall the whole lookup
+async function fetchT(url, opts, ms) {
+  const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
+  try { return await fetch(url, { ...(opts || {}), signal: c.signal }); }
+  catch (e) { throw new Error(e.name === 'AbortError' ? `no reply within ${Math.round(ms / 1000)} s` : e.message); }
+  finally { clearTimeout(t); }
+}
 async function postcode(lat, lon) {
-  const r = await fetch(`https://api.postcodes.io/postcodes?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&radius=2000&limit=1`);
+  const r = await fetchT(`https://api.postcodes.io/postcodes?lon=${lon.toFixed(6)}&lat=${lat.toFixed(6)}&radius=2000&limit=1`, {}, 15000);
   const j = await r.json();
   if (j.status !== 200) throw new Error(j.error || ('postcodes.io ' + j.status));
   const p = (j.result || [])[0];
@@ -524,9 +531,9 @@ async function postcode(lat, lon) {
 }
 async function lookup(lat, lon, key) {
   const url = 'https://api.what3words.com/v3/convert-to-3wa?coordinates=' + encodeURIComponent(lat.toFixed(6)+','+lon.toFixed(6)) + '&language=en&format=json&key=' + encodeURIComponent(key);
-  const r = await fetch(url);
+  const r = await fetchT(url, {}, 15000);
   const j = await r.json();
-  if (j.error) throw new Error(j.error.message || j.error.code);
+  if (j.error) { const err = new Error(j.error.message || j.error.code); err.quota = r.status === 402 || /quota|plan/i.test(err.message); throw err; }
   return j;
 }
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -537,9 +544,14 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 // Nearest welfare from OpenStreetMap (Overpass, no key): petrol stations, supermarkets and
 // services first (toilets, hot drinks), then cafés, fast food and convenience shops. 10 km.
 async function welfare(lat, lon) {
-  const q = `[out:json][timeout:25];(nwr["amenity"="fuel"](around:10000,${lat},${lon});nwr["shop"="supermarket"](around:10000,${lat},${lon});nwr["highway"="services"](around:10000,${lat},${lon});nwr["amenity"~"^(cafe|fast_food)$"](around:10000,${lat},${lon});nwr["shop"="convenience"](around:10000,${lat},${lon}););out center tags;`;
-  const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-  if (!r.ok) throw new Error('welfare lookup ' + r.status);
+  const q = `[out:json][timeout:20];(nwr["amenity"="fuel"](around:10000,${lat},${lon});nwr["shop"="supermarket"](around:10000,${lat},${lon});nwr["highway"="services"](around:10000,${lat},${lon});nwr["amenity"~"^(cafe|fast_food)$"](around:10000,${lat},${lon});nwr["shop"="convenience"](around:10000,${lat},${lon}););out center tags;`;
+  const opts = { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } };
+  let r, lastErr;
+  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+    try { r = await fetchT(host, opts, 30000); if (r.ok) break; lastErr = new Error('welfare lookup ' + r.status); r = null; }
+    catch (e) { lastErr = e; r = null; }
+  }
+  if (!r) throw lastErr;
   const j = await r.json();
   const kind = t => t.amenity === 'fuel' ? 'petrol station' : t.shop === 'supermarket' ? 'supermarket' : t.highway === 'services' ? 'services' : t.amenity === 'cafe' ? 'café' : t.amenity === 'fast_food' ? 'fast food' : 'shop';
   const tier = t => (t.amenity === 'fuel' || t.shop === 'supermarket' || t.highway === 'services') ? 0 : 1;
@@ -566,6 +578,7 @@ const W3W_KEY = 'S8HZ18YC';
 const store = { get(k){ try { return localStorage.getItem(k) || ''; } catch(e){ return ''; } }, set(k,v){ try { localStorage.setItem(k,v); } catch(e){} } };
 function esc(s){ return String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 const cache = new Map();
+let w3wBlocked = '';
 async function lookupAll(ref, key) {
   const k = ref.toUpperCase().replace(/\s+/g,' ').trim();
   if (cache.has(k)) return cache.get(k);
@@ -580,10 +593,10 @@ async function lookupAll(ref, key) {
     catch (e) { res.errors.push('postcode: ' + e.message); }
     try { res.welfare = await welfare(res.ll.lat, res.ll.lon); if (!res.welfare) res.errors.push('no welfare found within 10 km'); }
     catch (e) { res.errors.push('welfare: ' + e.message); }
-    if (key) {
+    if (key && !w3wBlocked) {
       try { res.w3w = await lookup(res.ll.lat, res.ll.lon, key); }
-      catch (e) { res.errors.push('what3words: ' + e.message); }
-    }
+      catch (e) { res.errors.push('what3words: ' + e.message); if (e.quota) w3wBlocked = e.message; }
+    } else if (w3wBlocked) res.errors.push('what3words skipped (plan has no access)');
   } else {
     res.errors.push('OS Ref not readable');
   }
@@ -660,7 +673,9 @@ async function lookupBlanks() {
     if (!need) continue;
     $('status').textContent = `Looking up row ${i + 2} of ${rows.length}: ${ref} …`;
     progress('lbar', i, rows.length);
-    const found = await lookupAll(ref, key);
+    let found;
+    try { found = await lookupAll(ref, key); }
+    catch (e) { rec.errors = ['lookup failed: ' + e.message]; renderTable(pcCol, w3Col, hoCol, weCol); continue; }
     rec.errors = found.errors;
     if (!rec.postcode.before && found.postcode) { r[pcCol] = found.postcode; rec.postcode.filled = found.postcode; }
     if (!rec.w3w.before && found.w3w) { r[w3Col] = found.w3w.words ? '///' + found.w3w.words : ''; rec.w3w.filled = r[w3Col]; }
